@@ -29,7 +29,7 @@
 ├── *.dmg / *.zip / *.pkg                   # 本仓现有软件安装包，按实际文件名取用
 ├── googlechrome/
 │   └── googlechrome.dmg@001of007 … @007of007
-├── 【MacOS】⏬双击浏览器跳转第三方软件官网下载.command
+├── 【MacOS】⏬双击浏览器跳转第三方软件官网下载.command/
 ├── 打开显示桌面快捷键.command/
 │   ├── 打开显示桌面快捷键.command
 │   └── README.md
@@ -45,7 +45,7 @@
 
 ## 二、<span id="repository-script-flows">脚本流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### <span id="jobs-toc-heading-3" data-jobs-toc="v2">[【MacOS】⏬双击浏览器跳转第三方软件官网下载.command](./【MacOS】⏬双击浏览器跳转第三方软件官网下载.command)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-3" data-jobs-toc="v2">[【MacOS】⏬双击浏览器跳转第三方软件官网下载.command](./【MacOS】⏬双击浏览器跳转第三方软件官网下载.command/【MacOS】⏬双击浏览器跳转第三方软件官网下载.command)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 批量打开脚本预设的软件网站，方便在浏览器中选择下载。
 

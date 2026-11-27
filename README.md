@@ -1,4 +1,4 @@
-# <span id="前言">⏬JobsSoftware.MacOS</span>
+# <span id="前言">【MacOS】⏬JobsSoftware</span>
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
@@ -11,8 +11,9 @@
 - [二、脚本流程](#repository-script-flows)
   - [【MacOS】⏬双击浏览器跳转第三方软件官网下载.command](#jobs-toc-heading-3)
   - [打开显示桌面快捷键.command](#jobs-toc-heading-4)
-  - [【MacOS】✂️源文件压缩拆分➤子卷.command](#jobs-toc-heading-5)
-  - [【MacOS】🧩子卷➤合而为一源文件.command](#jobs-toc-heading-6)
+  - [文件拆分与合并 App](#jobs-toc-heading-5)
+  - [【MacOS】✂️源文件压缩拆分➤子卷.command](#jobs-toc-heading-6)
+  - [【MacOS】🧩子卷➤合而为一源文件.command](#jobs-toc-heading-7)
 
 </details>
 <!-- jobs-toc:end -->
@@ -24,7 +25,7 @@
 ## 一、<span id="repository-layout">目录结构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ```text
-⏬JobsSoftware.MacOS/
+【MacOS】⏬JobsSoftware/
 ├── README.md / icon.png
 ├── *.dmg / *.zip / *.pkg                   # 本仓现有软件安装包，按实际文件名取用
 ├── googlechrome/
@@ -33,12 +34,15 @@
 ├── 打开显示桌面快捷键.command/
 │   ├── 打开显示桌面快捷键.command
 │   └── README.md
-├── 【MacOS】✂️源文件压缩拆分➤子卷.command/
-│   ├── 【MacOS】✂️源文件压缩拆分➤子卷.command
+├── 【MacOS】JobsFileParts/
+│   ├── 文件拆分与合并.app/                # 双击打开拆分与合并面板
+│   ├── 构建.command
+│   ├── Resources/
+│   ├── Sources/
+│   ├── 【MacOS】✂️源文件压缩拆分➤子卷.command/
+│   ├── 【MacOS】🧩子卷➤合而为一源文件.command/
 │   └── README.md
-└── 【MacOS】🧩子卷➤合而为一源文件.command/
-    ├── 【MacOS】🧩子卷➤合而为一源文件.command
-    └── README.md
+└── 项目相关报告/
 ```
 
 安装包和分卷是本仓保存的文件；浏览器入口只打开预设页面，实际下载和安装仍由用户完成。拆分脚本按字节切片，不对内容做压缩。
@@ -61,7 +65,16 @@
 * 在设置中手动选择“显示桌面”的按键；脚本不会自动绑定快捷键或触发显示桌面。
 * 不同系统版本可能只打开设置页面，届时手动进入对应区域；运行方式和排查见[配套 README](./打开显示桌面快捷键.command/README.md)。
 
-### <span id="jobs-toc-heading-5" data-jobs-toc="v2">[【MacOS】✂️源文件压缩拆分➤子卷.command](./【MacOS】✂️源文件压缩拆分➤子卷.command/【MacOS】✂️源文件压缩拆分➤子卷.command)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-5" data-jobs-toc="v2">[文件拆分与合并 App](./【MacOS】JobsFileParts/README.md)</span><!-- jobs-toc:heading-end -->
+
+> **目的：** 在一个窗口内拆分文件或还原子卷。
+
+* 双击 `【MacOS】JobsFileParts/文件拆分与合并.app`，选择「文件拆分」或「文件合并」。
+* 输入路径、点「选择」或直接从 Finder 拖入文件／文件夹，点击「开始」，在底部查看当前任务日志。
+* 拆分进行中可切换到合并页并启动合并。应用会保留源文件和子卷，已有输出遇到同名时会提示。
+* 修改源码后运行 `【MacOS】JobsFileParts/构建.command`，重新生成应用。
+
+### <span id="jobs-toc-heading-6" data-jobs-toc="v2">[【MacOS】✂️源文件压缩拆分➤子卷.command](./【MacOS】JobsFileParts/【MacOS】✂️源文件压缩拆分➤子卷.command/【MacOS】✂️源文件压缩拆分➤子卷.command)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 把超过所选体积阈值的文件拆成连续编号子卷，便于分批保存或传输。
 
@@ -72,7 +85,7 @@
 * 检查生成结果，再决定是否删除原文件。
   * 只有精确输入 `YES` 才删除；其它输入保留原文件。
 
-### <span id="jobs-toc-heading-6" data-jobs-toc="v2">[【MacOS】🧩子卷➤合而为一源文件.command](./【MacOS】🧩子卷➤合而为一源文件.command/【MacOS】🧩子卷➤合而为一源文件.command)</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-7" data-jobs-toc="v2">[【MacOS】🧩子卷➤合而为一源文件.command](./【MacOS】JobsFileParts/【MacOS】🧩子卷➤合而为一源文件.command/【MacOS】🧩子卷➤合而为一源文件.command)</span><!-- jobs-toc:heading-end -->
 
 > **目的：** 按编号顺序把已有子卷合并回完整文件。
 

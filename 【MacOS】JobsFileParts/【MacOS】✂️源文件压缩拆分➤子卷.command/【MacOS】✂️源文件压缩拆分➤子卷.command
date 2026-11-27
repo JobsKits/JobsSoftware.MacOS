@@ -1,7 +1,7 @@
 #!/bin/zsh
 # 脚本自述：
-# - 脚本名称：【MacOS】🧩子卷➤合而为一源文件.command
-# - 核心用途：执行“🧩子卷➤合而为一源文件”对应的自动化任务。
+# - 脚本名称：【MacOS】✂️源文件压缩拆分➤子卷.command
+# - 核心用途：执行“✂️源文件压缩拆分➤子卷”对应的自动化任务。
 # - 影响范围：可能修改当前项目、用户环境或脚本指定的目标。
 # - 运行提示：运行后会先打印内置自述；终端模式按回车确认后继续，按 Ctrl+C 可取消。
 
@@ -664,14 +664,14 @@ jobs_url_stream() {
   jobs_url_format "$url_color" "${1:-1}"
 }
 jobs_prompt_color_ready() {
-  env | LC_ALL=C /usr/bin/grep -qiE '^(SOURCETREE|SOURCE_TREE)' && return 1
+  env | LC_ALL=C /usr/bin/grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null && return 1
   [ -z "${NO_COLOR+x}" ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
     [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]
 }
-# 原生 awk 分段着色；任意/非空输入优先，括号内外沿用同一个选项。
+# 使用原生 awk 按实际输出类型显示提示与普通文本。
 jobs_prompt_format() {
   # 中文字符类按UTF-8字符处理，仅约束此awk进程，保留调用者locale。
-  LC_ALL=en_US.UTF-8 /usr/bin/awk -v color="${1:-0}" -v lines="${2:-0}" -v keep="${3:-0}" -v question="${4:-0}" '
+  LC_ALL=en_US.UTF-8 /usr/bin/awk -v color="${1:-0}" -v lines="${2:-0}" -v question="${3:-0}" '
     # URL 范围只在展示文本上识别；不会改写真实请求或输出数据。
     function urlInit() {
       urlPattern = "[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]<>\"" sprintf("%c", 39) esc "]+"
@@ -706,25 +706,6 @@ jobs_prompt_format() {
         value = substr(value, start + size)
       }
       return output value
-    }
-    # 题干分段前临时遮蔽地址，地址里的 Enter、/、?、= 不参与选项识别。
-    function urlProtect(value, output, at, size, token, marker, number, original) {
-      urlProtectedCount = 0; output = ""; original = value; number = 0
-      while (match(value, urlPattern)) {
-        at = RSTART; size = RLENGTH; token = urlTrim(substr(value, at, size))
-        do { marker = sprintf("%c", 2) "U" ++number sprintf("%c", 3) } while (index(original, marker))
-        urlProtected[++urlProtectedCount] = token; urlMarkers[urlProtectedCount] = marker
-        output = output substr(value, 1, at - 1) marker
-        value = substr(value, at + length(token))
-      }
-      return output value
-    }
-    function urlRestore(value, idx, token, at) {
-      for (idx = urlProtectedCount; idx > 0; idx--) {
-        token = urlMarkers[idx]
-        while ((at = index(value, token))) value = substr(value, 1, at - 1) urlProtected[idx] substr(value, at + length(token))
-      }
-      return value
     }
     # 保存原 SGR 的有效序列；RGB 中的零值不能误认为整体复位。
     function urlTrack(tokens, token, code, idx, total, reset, fields) {
@@ -777,92 +758,11 @@ jobs_prompt_format() {
       }
       return output
     }
-    function typedEnter(value, start, prefix) {
-      prefix = substr(value, 1, start - 1)
-      gsub(/[“”‘’「」『』"]/, "", prefix)
-      gsub(sprintf("%c", 39), "", prefix)
-      if (prefix ~ /(空格|[Ss][Pp][Aa][Cc][Ee])[[:space:]]*(后|再|并|[Tt][Hh][Ee][Nn])?[[:space:]]*$/) return 1
-      return prefix ~ /(输入|键入|填写|[Tt]ype)[^；;|]*[[:alnum:]_+-]+[[:space:]]*(后|再|并)?[[:space:]]*$/
-    }
-    function greenPosition(value, token, start) {
-      if (match(value, /(直接|仅|只需|只|按下|按)?[[:space:]]*(回车|回車)/)) {
-        start = RSTART
-        return typedEnter(value, start) ? 0 : start
-      }
-      if (!match(value, /(^|[^[:alnum:]_])([Ee][Nn][Tt][Ee][Rr]|[Rr][Ee][Tt][Uu][Rr][Nn])([^[:alnum:]_]|$)/)) return 0
-      start = RSTART
-      token = substr(value, RSTART, RLENGTH)
-      match(token, /[Ee][Nn][Tt][Ee][Rr]|[Rr][Ee][Tt][Uu][Rr][Nn]/)
-      start += RSTART - 1
-      return typedEnter(value, start) ? 0 : start
-    }
-    function segment(value, inherited, is_question, start, kind, prefix, body, red, green, connector, left, right, splitAt) {
-      if (value == "") return value
-      kind = inherited
-      start = 1
-      if (!kind) {
-        if (match(value, /(输入)?(任意|任何)(非空)?(字符|内容|输入|键)|非空(字符|内容|输入)?|其它输入|其他输入|[Tt]ype (anything|any[^ ]*)|[Pp]ress any key/)) {
-          red = RSTART
-        }
-        green = greenPosition(value)
-        if (red && green && green < red) {
-          left = substr(value, 1, red - 1)
-          right = substr(value, red)
-          connector = ""
-          if (match(left, /(或者|或)[[:space:]]*$/)) {
-            connector = substr(left, RSTART)
-            left = substr(left, 1, RSTART - 1)
-          }
-          return segment(left, 0, is_question) connector segment(right, 31, 0)
-        }
-        if (red && green && red < green && match(value, /或[[:space:]]*(直接|仅|只需|只|按下|按)?(回车|回車)/)) {
-          splitAt = RSTART
-          return segment(substr(value, 1, splitAt - 1), 31, is_question) "或" segment(substr(value, splitAt + length("或")), 0, 0)
-        }
-        if (red) {
-          kind = 31
-          start = red
-        } else if (green) {
-          kind = 32
-          start = green
-        }
-      }
-      if (!color) return value
-      if (!kind) return is_question && value !~ /^[[:space:]]*$/ ? esc "[1;36m" value esc "[0m" : value
-      prefix = substr(value, 1, start - 1)
-      body = substr(value, start)
-      if (is_question && prefix !~ /^[[:space:]]*$/) prefix = esc "[1;36m" prefix esc "[0m"
-      return prefix esc "[1;" kind "m" body esc "[0m"
-    }
-    function render(value, output, part, boundary, inherited, kind, consumed, depth, original, question_body) {
-      original = value
-      value = urlProtect(urlClean(value, 0))
-      if (color && keep && !greenPosition(value) && value !~ /(任意|任何|非空|其它输入|其他输入|[Tt]ype (anything|any[^ ]*)|[Pp]ress any key)/) return urlRender(original)
-      output = ""
-      inherited = 0
-      depth = 0
-      question_body = question
-      while (match(value, /[；;\/|，,、？?：:=＝（）()\[\]【】]/)) {
-        part = substr(value, 1, RSTART - 1)
-        boundary = substr(value, RSTART, RLENGTH)
-        consumed = RSTART + RLENGTH
-        output = output segment(part, inherited, question_body) boundary
-        if (inherited || greenPosition(part) || part ~ /(任意|任何|非空|其它输入|其他输入|[Tt]ype (anything|any[^ ]*)|[Pp]ress any key)/) question_body = 0
-        if (boundary ~ /[（(\[【]/) {
-          depth++
-          if (part ~ /(任意|任何|非空|其它输入|其他输入|[Tt]ype (anything|any[^ ]*)|[Pp]ress any key)/) inherited = 31
-          else if (greenPosition(part)) inherited = 32
-        } else if (boundary ~ /[）)\]】]/) {
-          if (depth) depth--
-        } else if (boundary ~ /[：:=＝]/) {
-          if (!inherited) {
-            if (part ~ /(任意|任何|非空|其它输入|其他输入)/) inherited = 31
-            else if (greenPosition(part)) inherited = 32
-          }
-        } else if (!depth) inherited = 0
-        value = substr(value, consumed)
-      }
-      return urlRender(urlRestore(output segment(value, inherited, question_body) (question && color ? esc "[0m" : "")))
+    # 明确等待输入的提示覆盖原样式，普通输出保留原样式和 URL 高亮。
+    function render(value) {
+      if (!question) return urlRender(value)
+      value = urlClean(value, 0)
+      return color && value != "" ? esc "[1;31m" value esc "[0m" : value
     }
     BEGIN { esc = sprintf("%c", 27); first = 1; urlInit() }
     {
@@ -889,23 +789,29 @@ jobs_prompt_format() {
 jobs_prompt_render() {
   local jobs_prompt_color=0
   if [ -t 0 ] && [ -t 2 ] && jobs_prompt_color_ready; then jobs_prompt_color=1; fi
-  printf "%s" "$1" | jobs_prompt_format "$jobs_prompt_color" 0 0 1
+  printf "%s" "$1" | jobs_prompt_format "$jobs_prompt_color" 0 1
 }
 # 仅放在显示链末端；tee 在此函数之前接收纯文本，不把 ANSI 写入日志。
 jobs_prompt_stream() {
   local jobs_prompt_color=0
   if [ -t 1 ] && jobs_prompt_color_ready; then jobs_prompt_color=1; fi
-  jobs_prompt_format "$jobs_prompt_color" 1 1
+  jobs_prompt_format "$jobs_prompt_color" 1
 }
 # 显示管道保留原末尾换行；只删除本轮追加的最后一个结束标记。
 jobs_prompt_filter() {
-  local jobs_prompt_color=0
-  if [ -t 1 ] && jobs_prompt_color_ready; then jobs_prompt_color=1; fi
-  { /bin/cat; printf '\001'; } | jobs_prompt_format "$jobs_prompt_color" 2 1
+  local jobs_prompt_color=0 jobs_prompt_question=0
+  case "${1:-0}" in 1|2|--question) jobs_prompt_question=1 ;; esac
+  if [ "${1:-0}" != 2 ] && [ -t 1 ] && jobs_prompt_color_ready; then jobs_prompt_color=1; fi
+  { /bin/cat; printf '\001'; } | jobs_prompt_format "$jobs_prompt_color" 2 "$jobs_prompt_question"
 }
 # 仅包装原 printf/echo/print 展示，原参数、尾换行与显示命令退出码保持不变。
 jobs_prompt_output() {
-  local jobs_prompt_status=0 jobs_prompt_stderr=0 jobs_prompt_arg="" jobs_prompt_previous=""
+  local jobs_prompt_status=0 jobs_prompt_stderr=0 jobs_prompt_arg="" jobs_prompt_previous="" jobs_prompt_question=0
+  if [ "${1:-}" = --question ]; then
+    jobs_prompt_question=1
+    if [ ! -t 0 ]; then jobs_prompt_question=2; fi
+    shift
+  fi
   if [ "${1:-}" = print ]; then
     for jobs_prompt_arg in "$@"; do
       case "$jobs_prompt_arg" in -?*u2*|-u2) jobs_prompt_stderr=1 ;; esac
@@ -916,17 +822,17 @@ jobs_prompt_output() {
   fi
   if [ -n "${ZSH_VERSION:-}" ]; then
     if [ "$jobs_prompt_stderr" = 1 ]; then
-      "$@" 2>&1 | jobs_prompt_filter >&2
+      "$@" 2>&1 | jobs_prompt_filter "$jobs_prompt_question" >&2
       jobs_prompt_status=$(( ${pipestatus[1]} != 0 ? ${pipestatus[1]} : ${pipestatus[2]} ))
     else
-      "$@" | jobs_prompt_filter
+      "$@" | jobs_prompt_filter "$jobs_prompt_question"
       jobs_prompt_status=$(( ${pipestatus[1]} != 0 ? ${pipestatus[1]} : ${pipestatus[2]} ))
     fi
   elif [ -n "${BASH_VERSION:-}" ]; then
-    "$@" | jobs_prompt_filter
+    "$@" | jobs_prompt_filter "$jobs_prompt_question"
     jobs_prompt_status=$(( ${PIPESTATUS[0]} != 0 ? ${PIPESTATUS[0]} : ${PIPESTATUS[1]} ))
   else
-    "$@" | jobs_prompt_filter
+    "$@" | jobs_prompt_filter "$jobs_prompt_question"
     jobs_prompt_status=$?
   fi
   return "$jobs_prompt_status"
@@ -1482,110 +1388,173 @@ install_fzf() {
   fi
 }
 
+MAX_CHUNK_BYTES=$((50 * 1024 * 1024))
+MAX_CHUNK_LABEL="50 MB"
 TARGET_DIR=""
-TARGET_IS_VOLUME_DIR=0
-VOLUME_DIRS=()
-SELECTED_DIRS=()
-# 封装 collect_volume_chunks 对应的独立处理逻辑。
-collect_volume_chunks() {
-  local dir="$1"
-  find "$dir" -maxdepth 1 -type f -name '*@*of*' -print 2>/dev/null | LC_ALL=C sort
+TARGET_FILE=""
+# 封装 format_mb_to_gb 对应的独立处理逻辑。
+format_mb_to_gb() {
+  local mb="$1"
+  awk -v mb="$mb" 'BEGIN { printf "%.3f", mb / 1024 }'
 }
-# 封装 infer_original_name_from_dir 对应的独立处理逻辑。
-infer_original_name_from_dir() {
-  local dir="$1"
-  local first_filename
-  first_filename="$(collect_volume_chunks "$dir" | head -n 1 | xargs -I{} basename "{}")"
-  [[ -n "$first_filename" ]] || return 1
-  local original_name="${first_filename%%@*}"
-  [[ -n "$original_name" ]] || return 1
-  printf '%s\n' "$original_name"
-}
-# 封装 merge_one_dir_to_output_dir 对应的独立处理逻辑。
-merge_one_dir_to_output_dir() {
-  local dir="$1"
-  local output_dir="$2"
-  local name
-  name=$(basename "$dir")
-
-  note_echo "开始合并子卷目录：$name"
-
-  local chunks=()
-  while IFS= read -r chunk; do
-    [[ -f "$chunk" ]] && chunks+=("$chunk")
-  done < <(collect_volume_chunks "$dir")
-
-  if [[ ${#chunks[@]} -eq 0 ]]; then
-    warn_echo "目录 $name 中未找到任何子卷文件，跳过。"
-    return 1
-  fi
-
-  local first_filename
-  first_filename=$(basename "${chunks[1]}")
-  local original_name="${first_filename%%@*}"
-  if [[ -z "$original_name" ]]; then
-    warn_echo "无法从子卷文件名推断原始文件名（目录：$name），跳过。"
-    return 1
-  fi
-
-  local meta="${first_filename#*@}"
-  local total_expected=""
-  if [[ "$meta" =~ ^[0-9]+of([0-9]+)$ ]]; then
-    total_expected="${match[1]}"
-    total_expected=$((10#$total_expected))
-  fi
-
-  local total_actual=${#chunks[@]}
-  if [[ -n "$total_expected" && "$total_expected" != "$total_actual" ]]; then
-    warn_echo "检测到目录 $name 子卷数量异常：标记总数=$total_expected，实际数量=$total_actual，建议手动检查，跳过。"
-    return 1
-  fi
-
-  mkdir -p "$output_dir"
-  local output_file="$output_dir/$original_name"
-  if [[ -e "$output_file" ]]; then
-    warn_echo "目标文件已存在，将覆盖：$output_file"
-  fi
-
-  : > "$output_file"
-  local chunk
-  for chunk in "${chunks[@]}"; do
-    cat "$chunk" >> "$output_file" || {
-      error_echo "合并过程中出错，文件：$chunk"
-      rm -f "$output_file"
-      return 1
+# 封装 format_bytes_human 对应的独立处理逻辑。
+format_bytes_human() {
+  local bytes="$1"
+  awk -v b="$bytes" 'BEGIN {
+    split("B KiB MiB GiB TiB", u, " ")
+    i = 1
+    while (b >= 1024 && i < 5) {
+      b /= 1024
+      i++
     }
-  done
-
-  success_echo "已完成合并：$output_file"
-  printf '%s\n' "$output_file"
+    if (i == 1) printf "%d %s", b, u[i]
+    else printf "%.2f %s", b, u[i]
+  }'
 }
-# 执行已经拆分完成的独立业务步骤。
-run_jobs_noninteractive_merge() {
-  local volume_dir="$1"
-  local output_dir="$2"
+# 封装 mb_to_bytes 对应的独立处理逻辑。
+mb_to_bytes() {
+  local mb="$1"
+  awk -v mb="$mb" 'BEGIN { printf "%.0f", mb * 1024 * 1024 }'
+}
+# 解析并返回后续流程需要的目标信息。
+get_file_size_bytes() {
+  if stat -f %z "$1" >/dev/null 2>&1; then
+    stat -f %z "$1"
+  else
+    stat -c %s "$1"
+  fi
+}
+# 封装 calc_balanced_chunk_size_bytes 对应的独立处理逻辑。
+calc_balanced_chunk_size_bytes() {
+  local file_size_bytes="$1"
+  local limit_bytes="$2"
 
-  if [[ ! -d "$volume_dir" ]]; then
-    error_echo "非交互合并失败：子卷目录不存在：$volume_dir"
-    return 1
+  if (( file_size_bytes <= limit_bytes )); then
+    echo "$file_size_bytes"
+    return 0
   fi
 
-  if [[ -z "$output_dir" ]]; then
-    error_echo "非交互合并失败：输出目录为空。"
-    return 1
+  local divisor_count
+  divisor_count=$(awk -v n="$file_size_bytes" -v l="$limit_bytes" 'BEGIN { printf "%d", int(n / (l + 1)) + 1 }')
+  (( divisor_count < 2 )) && divisor_count=2
+
+  local chunk_size_bytes
+  chunk_size_bytes=$(awk -v n="$file_size_bytes" -v d="$divisor_count" 'BEGIN { printf "%d", int(n / d) }')
+  (( chunk_size_bytes < 1 )) && chunk_size_bytes=1
+
+  echo "$chunk_size_bytes"
+}
+# 收集并校验用户输入，决定后续执行路径。
+choose_split_standard() {
+  local selected_key=""
+
+  echo ""
+  note_echo "请选择拆分标准："
+
+  if command -v fzf &>/dev/null; then
+    local -a options=(
+      "50MB|脚本当前标准（警告线，默认）"
+      "100MiB|GitHub 仓库限制线标准"
+      "2GB|GitHub Releases 标准"
+      "CUSTOM|自定义标准（单位：MB）"
+    )
+
+    selected_key="$(printf '%s
+' "${options[@]}" |       fzf         --prompt='请选择拆分标准（Enter 确认，默认 50MB）> '         --height=10         --layout=reverse         --border         --delimiter='|'         --with-nth=2         --select-1         --exit-0 | cut -d'|' -f1)"
+
+    [[ -z "$selected_key" ]] && selected_key="50MB"
+  else
+    warn_echo "未检测到 fzf，当前步骤将自动回退为数字输入模式。"
+    jobs_prompt_output echo "👉 直接按 [Enter]：使用脚本当前标准（50MB，警告线）"
+    jobs_prompt_output echo "👉 输入 1 后回车：使用 GitHub 仓库限制线标准（100 MiB）"
+    jobs_prompt_output echo "👉 输入 2 后回车：使用 GitHub Releases 标准（2GB）"
+    jobs_prompt_output echo "👉 输入 3 后回车：使用自定义标准（单位：MB）"
+
+    local choice
+    IFS= read -r choice
+
+    case "$choice" in
+      "") selected_key="50MB" ;;
+      1)  selected_key="100MiB" ;;
+      2)  selected_key="2GB" ;;
+      3)  selected_key="CUSTOM" ;;
+      *)  selected_key="50MB" ;;
+    esac
   fi
 
-  merge_one_dir_to_output_dir "$volume_dir" "$output_dir" >/dev/null
+  case "$selected_key" in
+    50MB)
+      MAX_CHUNK_BYTES=$((50 * 1024 * 1024))
+      MAX_CHUNK_LABEL="50 MB"
+      info_echo "已选择脚本当前标准：50 MB（上限，约 $(format_mb_to_gb 50) GB）"
+      ;;
+    100MiB)
+      MAX_CHUNK_BYTES=$((100 * 1024 * 1024))
+      MAX_CHUNK_LABEL="100 MiB"
+      info_echo "已选择 GitHub 仓库限制线标准：100 MiB（上限，约 $(format_mb_to_gb 100) GB）"
+      ;;
+    2GB)
+      MAX_CHUNK_BYTES=$((1900 * 1024 * 1024))
+      MAX_CHUNK_LABEL="GitHub Releases 安全上限（1900 MiB）"
+      info_echo "已选择 GitHub Releases 安全标准：1900 MiB（严格小于 2 GiB）"
+      ;;
+    CUSTOM)
+      local custom_mb
+      while true; do
+        echo ""
+        note_echo "请输入自定义拆分标准（单位：MB，必须大于 0，可带小数）："
+        IFS= read -r custom_mb
+
+        if [[ ! "$custom_mb" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+          warn_echo "输入无效：必须是大于 0 的数字，例如 50、100、512、1024、2048。"
+          continue
+        fi
+
+        if ! awk -v n="$custom_mb" 'BEGIN { exit !(n > 0) }'; then
+          warn_echo "输入无效：必须大于 0。"
+          continue
+        fi
+
+        local custom_gb
+        custom_gb="$(format_mb_to_gb "$custom_mb")"
+        echo ""
+        info_echo "你输入的是：${custom_mb} MB（约 ${custom_gb} GB）"
+        jobs_prompt_output echo "👉 直接按 [Enter]：确认使用这个标准"
+        jobs_prompt_output echo "👉 输入任意字符后回车：重新输入"
+
+        local confirm_custom
+        IFS= read -r confirm_custom
+        if [[ -z "$confirm_custom" ]]; then
+          MAX_CHUNK_BYTES="$(mb_to_bytes "$custom_mb")"
+          MAX_CHUNK_LABEL="${custom_mb} MB"
+          success_echo "已选择自定义标准：${custom_mb} MB（约 ${custom_gb} GB）"
+          break
+        else
+          note_echo "已取消本次输入，请重新设置。"
+        fi
+      done
+      ;;
+    *)
+      MAX_CHUNK_BYTES=$((50 * 1024 * 1024))
+      MAX_CHUNK_LABEL="50 MB"
+      warn_echo "未识别的选项，已自动使用脚本当前标准：50 MB（上限，约 $(format_mb_to_gb 50) GB）"
+      ;;
+  esac
 }
 # 展示脚本用途和影响范围，并在执行前等待用户确认。
 print_intro() {
-  bold_echo "======== 子卷合并脚本（${SCRIPT_BASENAME}）========" | jobs_intro_style title
+  bold_echo "======== 大文件拆分为子卷脚本（${SCRIPT_BASENAME}）========" | jobs_intro_style title
   note_echo "功能概要：" | jobs_intro_style title
-  echo "  1. 支持拖入包含子卷目录的目标目录，也支持直接拖入子卷目录本身；" | jobs_intro_style body
-  echo "  2. 识别包含类似 原文件@001of004 的子卷目录；" | jobs_intro_style body
-  echo "  3. 使用 fzf 选择需要合并的子卷目录（或对全部目录执行）；" | jobs_intro_style body
-  echo "  4. 按顺序合并子卷为一个完整文件；" | jobs_intro_style body
-  echo "  5. 合并成功后，询问是否删除对应的子卷目录。" | jobs_intro_style body
+  echo "  1. 支持拖入目标目录，也支持直接拖入单个待拆分文件；" | jobs_intro_style body
+  echo "  2. 目录模式：在目标目录中查找达到拆分阈值的文件（不递归子目录）；" | jobs_intro_style body
+  echo "  3. 文件模式：只处理你拖入的那个文件；" | jobs_intro_style body
+  echo "  4. 针对每一个大文件：" | jobs_intro_style body
+  echo "     - 创建与去掉后缀名后的文件名同名的子卷目录；" | jobs_intro_style body
+  echo "     - 按你选择的拆分标准拆分成多个子卷文件；" | jobs_intro_style body
+  echo "     - 子卷命名形如：原文件名@001of005（代表第 1/5 卷）；" | jobs_intro_style body
+  echo "     - 拆分成功后，询问是否删除源文件。" | jobs_intro_style body
+  echo "" | jobs_intro_style body
+  gray_echo "注意：文件名中不能包含 '/'，因此示例中的“1/5”会用“001of005”的形式替代。" | jobs_intro_style body
   echo "" | jobs_intro_style body
   note_echo "按 [Enter] 继续，或 Ctrl+C 退出..." | jobs_intro_style body | jobs_prompt_filter
   IFS= read -r _
@@ -1627,7 +1596,7 @@ normalize_input_path() {
 # 收集并校验用户输入，决定后续执行路径。
 choose_target_directory() {
   echo ""
-  jobs_prompt_output note_echo "请拖入要处理的【目标目录】或【子卷目录】，然后回车。"
+  jobs_prompt_output note_echo "请拖入要处理的【目标目录】或【单个待拆分文件】，然后回车。"
   jobs_prompt_output echo "👉 直接按 [Enter]：使用脚本所在目录：$SCRIPT_DIR"
   local input="${1:-}"
 
@@ -1637,152 +1606,187 @@ choose_target_directory() {
 
   if [[ -z "$input" ]]; then
     TARGET_DIR="$SCRIPT_DIR"
+    TARGET_FILE=""
   else
     input="$(normalize_input_path "$input")"
 
-    if [[ ! -d "$input" ]]; then
-      error_echo "指定路径不是有效目录：$input"
-      exit 1
-    fi
-    TARGET_DIR="$(cd "$input" && pwd)"
-  fi
-
-  info_echo "本次操作的目标目录为：$TARGET_DIR"
-}
-# 解析并返回后续流程需要的目标信息。
-find_volume_dirs() {
-  VOLUME_DIRS=()
-  TARGET_IS_VOLUME_DIR=0
-  local dir
-
-  if [[ -n "$(collect_volume_chunks "$TARGET_DIR" | head -n 1)" ]]; then
-    VOLUME_DIRS+=("$TARGET_DIR")
-    TARGET_IS_VOLUME_DIR=1
-  fi
-
-  for dir in "$TARGET_DIR"/* "$TARGET_DIR"/.[!.]* "$TARGET_DIR"/..?*; do
-    [[ -d "$dir" ]] || continue
-    if [[ -n "$(collect_volume_chunks "$dir" | head -n 1)" ]]; then
-      VOLUME_DIRS+=("$dir")
-    fi
-  done
-
-  if [[ ${#VOLUME_DIRS[@]} -eq 0 ]]; then
-    info_echo "未在 $TARGET_DIR 下检测到任何符合子卷规则的目录，任务结束。"
-    exit 0
-  fi
-
-  note_echo "检测到以下疑似子卷目录："
-  local d
-  for d in "${VOLUME_DIRS[@]}"; do
-    echo "  - $(basename "$d")"
-  done
-}
-# 收集并校验用户输入，决定后续执行路径。
-select_volume_dirs() {
-  local options=()
-  local dir
-  for dir in "${VOLUME_DIRS[@]}"; do
-    local name
-    name=$(basename "$dir")
-    options+=("$name :: $dir")
-  done
-
-  local selection=""
-  if [[ ${#VOLUME_DIRS[@]} -eq 1 ]]; then
-    selection="${options[1]}"
-    info_echo "仅检测到 1 个子卷目录，将直接处理：${selection%% :: *}"
-  else
-    options=("【全部子卷目录】 :: __ALL__" "${options[@]}")
-
-    note_echo "在 fzf 中选择要合并的子卷目录："
-    selection=$(printf '%s\n' "${options[@]}" | fzf --prompt="请选择要合并的子卷目录：" --height=15 --border) || {
-      warn_echo "未选择任何目录，任务取消。"
-      exit 1
-    }
-  fi
-
-  local selected_token="${selection#*:: }"
-
-  if [[ "$selected_token" == "__ALL__" ]]; then
-    SELECTED_DIRS=("${VOLUME_DIRS[@]}")
-    info_echo "将对所有 ${#SELECTED_DIRS[@]} 个子卷目录执行合并。"
-  else
-    SELECTED_DIRS=("$selected_token")
-    info_echo "已选择子卷目录：$(basename "$selected_token")"
-  fi
-}
-# 封装 merge_one_dir 对应的独立处理逻辑。
-merge_one_dir() {
-  local dir="$1"
-  local name
-  name=$(basename "$dir")
-  local original_name
-  original_name="$(infer_original_name_from_dir "$dir")" || {
-    warn_echo "无法推断目录 $name 的原文件名，跳过。"
-    return 1
-  }
-
-  local output_dir="$TARGET_DIR"
-  if [[ "$TARGET_IS_VOLUME_DIR" == "1" && "$dir" == "$TARGET_DIR" ]]; then
-    output_dir="$(dirname "$TARGET_DIR")"
-  fi
-
-  local output_file="$output_dir/$original_name"
-  if [[ -e "$output_file" ]]; then
-    warn_echo "目标文件已存在：$output_file"
-    jobs_prompt_output echo "👉 直接回车：覆盖现有文件"
-    jobs_prompt_output echo "👉 输入任意字符后回车：跳过此目录"
-    local confirm
-    IFS= read -r confirm
-    if [[ -z "$confirm" ]]; then
-      note_echo "将覆盖现有文件：$output_file"
+    if [[ -d "$input" ]]; then
+      TARGET_DIR="$(cd "$input" && pwd)"
+      TARGET_FILE=""
+    elif [[ -f "$input" ]]; then
+      TARGET_DIR="$(cd "$(dirname "$input")" && pwd)"
+      TARGET_FILE="${TARGET_DIR}/$(basename "$input")"
     else
-      note_echo "已选择跳过目录：$name"
-      return 0
+      error_echo "指定路径不是有效目录或有效文件：$input"
+      exit 1
     fi
   fi
 
-  merge_one_dir_to_output_dir "$dir" "$output_dir" >/dev/null || return 1
+  if [[ -n "$TARGET_FILE" ]]; then
+    info_echo "本次操作模式：单文件拆分"
+    info_echo "本次操作的目标文件为：$TARGET_FILE"
+    gray_echo "子卷目录将创建在源文件同级目录下。"
+  else
+    info_echo "本次操作模式：目录扫描"
+    info_echo "本次操作的目标目录为：$TARGET_DIR"
+  fi
+}
+# 封装 split_one_file 对应的独立处理逻辑。
+split_one_file() {
+  local file="$1"
+  local filename
+  filename=$(basename "$file")
+  local dirname
+  dirname=$(dirname "$file")
+
+  local base_no_ext="$filename"
+  if [[ "$filename" == *.* ]]; then
+    base_no_ext="${filename%.*}"
+  fi
+  local subdir="$dirname/$base_no_ext"
+
+  note_echo "开始处理大文件：$filename"
+
+  if [[ -e "$subdir" && ! -d "$subdir" ]]; then
+    error_echo "同名路径已存在且不是目录，无法创建子卷目录：$subdir"
+    return 1
+  fi
+
+  if [[ ! -d "$subdir" ]]; then
+    mkdir -p "$subdir" || { error_echo "创建子卷目录失败：$subdir"; return 1; }
+    info_echo "已创建子卷目录：$subdir"
+  fi
+
+  local tmp_prefix="$subdir/.tmp_${filename}_part_"
+  rm -f "${tmp_prefix}"* 2>/dev/null || true
+
+  local file_size_bytes
+  file_size_bytes=$(get_file_size_bytes "$file")
+
+  local actual_chunk_size_bytes
+  actual_chunk_size_bytes=$(calc_balanced_chunk_size_bytes "$file_size_bytes" "$MAX_CHUNK_BYTES")
+
+  local estimated_main_parts
+  estimated_main_parts=$(awk -v n="$file_size_bytes" -v s="$actual_chunk_size_bytes" 'BEGIN { printf "%d", int(n / s) }')
+
+  local remainder_bytes
+  remainder_bytes=$(awk -v n="$file_size_bytes" -v s="$actual_chunk_size_bytes" 'BEGIN { printf "%d", n % s }')
+
+  note_echo "拆分上限：${MAX_CHUNK_LABEL}（$(format_bytes_human "$MAX_CHUNK_BYTES")）"
+  info_echo "本文件大小：$(format_bytes_human "$file_size_bytes")"
+  info_echo "本文件实际主卷大小：$(format_bytes_human "$actual_chunk_size_bytes")；预计主卷数：${estimated_main_parts}；尾卷余数：$(format_bytes_human "$remainder_bytes")"
+
+  if ! split -b "$actual_chunk_size_bytes" -d -a 3 -- "$file" "$tmp_prefix"; then
+    error_echo "split 命令执行失败，跳过此文件：$filename"
+    rm -f "${tmp_prefix}"* 2>/dev/null || true
+    return 1
+  fi
+
+  local parts=()
+  while IFS= read -r p; do
+    parts+=("$p")
+  done < <(find "$subdir" -maxdepth 1 -type f -name ".tmp_${filename}_part_*" -print 2>/dev/null | LC_ALL=C sort)
+
+  if [[ ${#parts[@]} -eq 0 ]]; then
+    error_echo "未生成任何子卷文件，疑似 split 失败，保留源文件：$filename"
+    return 1
+  fi
+
+  local total=${#parts[@]}
+  local width=${#total}
+  (( width < 3 )) && width=3
+  local i=1
+
+  for p in "${parts[@]}"; do
+    local index_padded total_padded
+    printf -v index_padded "%0${width}d" "$i"
+    printf -v total_padded "%0${width}d" "$total"
+    local newpart="$subdir/${filename}@${index_padded}of${total_padded}"
+    mv -f -- "$p" "$newpart" || {
+      error_echo "重命名子卷失败：$p"
+      rm -f "${tmp_prefix}"* 2>/dev/null || true
+      return 1
+    }
+    i=$((i + 1))
+  done
+
+  success_echo "文件 $filename 已成功拆分为 $total 个子卷，位于目录：$subdir"
 
   echo ""
-  warn_echo "是否删除子卷目录？（高危操作）"
-  jobs_prompt_output gray_echo "必须输入 YES 后回车才会删除；其它输入一律保留。"
-  local confirm_rm
-  IFS= read -r confirm_rm
-  if [[ "$confirm_rm" == "YES" ]]; then
-    if rm -rf -- "$dir"; then
-      success_echo "已删除子卷目录：$name"
+  warn_echo "是否删除源文件？（高危操作）"
+  jobs_prompt_output gray_echo "必须输入全大写 YES（区分大小写） 后回车才会删除；其它输入一律保留。"
+  local confirm
+  IFS= read -r confirm
+  if [[ "$confirm" == "YES" ]]; then
+    if rm -f -- "$file"; then
+      success_echo "已删除源文件：$filename"
     else
-      error_echo "删除子卷目录失败：$name"
+      error_echo "删除源文件失败：$filename"
     fi
   else
-    note_echo "已保留子卷目录：$name"
+    note_echo "已选择保留源文件：$filename"
   fi
 }
-# 封装 merge_selected_dirs 对应的独立处理逻辑。
-merge_selected_dirs() {
-  local dir
-  for dir in "${SELECTED_DIRS[@]}"; do
-    merge_one_dir "$dir"
+# 封装 split_large_files 对应的独立处理逻辑。
+split_large_files() {
+  local large_files=()
+  local f
+
+  if [[ -n "$TARGET_FILE" ]]; then
+    local file_size_bytes
+    file_size_bytes=$(get_file_size_bytes "$TARGET_FILE")
+    if (( file_size_bytes > MAX_CHUNK_BYTES )); then
+      large_files+=("$TARGET_FILE")
+    else
+      info_echo "目标文件未超过拆分上限（${MAX_CHUNK_LABEL}）：$(basename "$TARGET_FILE")，任务结束。"
+      gray_echo "文件大小：$(format_bytes_human "$file_size_bytes")"
+      return 0
+    fi
+  else
+    note_echo "正在扫描目录中超过拆分上限（${MAX_CHUNK_LABEL}）的文件（不递归子目录）..."
+    while IFS= read -r f; do
+      local file_size_bytes
+      file_size_bytes=$(get_file_size_bytes "$f")
+      if (( file_size_bytes > MAX_CHUNK_BYTES )); then
+        large_files+=("$f")
+      fi
+    done < <(find "$TARGET_DIR" -maxdepth 1 -type f -print 2>/dev/null | LC_ALL=C sort)
+  fi
+
+  if [[ ${#large_files[@]} -eq 0 ]]; then
+    info_echo "未在 $TARGET_DIR 中找到任何超过 ${MAX_CHUNK_LABEL} 的文件，任务结束。"
+    return 0
+  fi
+
+  note_echo "共找到 ${#large_files[@]} 个待拆分文件："
+  for f in "${large_files[@]}"; do
+    echo "  - $(basename "$f")"
+  done
+
+  echo ""
+  jobs_prompt_output note_echo "按 [Enter] 开始按顺序处理上述文件，或 Ctrl+C 取消。"
+  IFS= read -r _
+
+  for f in "${large_files[@]}"; do
+    split_one_file "$f"
     echo ""
   done
 
-  success_echo "所有选定的子卷目录合并流程已结束。"
+  success_echo "所有大文件拆分流程已结束。"
 }
 # 打印脚本内置自述，并按运行入口决定是否等待用户确认。
 show_script_intro_and_wait() {
-  printf '%s\n' '============================== 脚本内置自述 ==============================' | jobs_intro_style title
-  printf '%s\n' '脚本名称：【MacOS】🧩子卷➤合而为一源文件.command' | jobs_intro_style title
-  printf '%s\n' '核心用途：执行“🧩子卷➤合而为一源文件”对应的自动化任务。' | jobs_intro_style body
-  printf '%s\n' '影响范围：可能修改当前项目、用户环境或脚本指定的目标。' | jobs_intro_style body
-  printf '%s\n' '取消方式：确认前按 Ctrl+C 终止，不会继续执行后续业务。' | jobs_intro_style body
-  printf '%s\n' '============================================================================' | jobs_intro_style title
+  print -r -- '============================== 脚本内置自述 ==============================' | jobs_intro_style title
+  print -r -- '脚本名称：【MacOS】✂️源文件压缩拆分➤子卷.command' | jobs_intro_style title
+  print -r -- '核心用途：执行“✂️源文件压缩拆分➤子卷”对应的自动化任务。' | jobs_intro_style body
+  print -r -- '影响范围：可能修改当前项目、用户环境或脚本指定的目标。' | jobs_intro_style body
+  print -r -- '取消方式：确认前按 Ctrl+C 终止，不会继续执行后续业务。' | jobs_intro_style body
+  print -r -- '============================================================================' | jobs_intro_style title
   if [[ ! -t 0 ]]; then
-    printf '%s\n' '当前没有可交互输入，请在终端中重新运行。' >&2
+    print -u2 -r -- '当前没有可交互输入，请在终端中重新运行。'
     exit 1
   fi
-  IFS= read -r "?$(jobs_prompt_render '👉 已了解脚本用途与影响，按回车继续；按 Ctrl+C 取消：')" _ || exit 1
+  read -r "?$(jobs_prompt_render "👉 已了解脚本用途与影响，按回车继续；按 Ctrl+C 取消：")" _ || exit 1
 }
 # 编排脚本的高层业务流程。
 # 初始化脚本运行环境，并集中承载原有的顶层执行逻辑。
@@ -1812,14 +1816,6 @@ initialize_script_runtime() {
   setopt NO_NOMATCH TYPESET_SILENT
   set -euo pipefail
   : > "$LOG_FILE"
-  if [[ "${1:-}" == "--jobs-noninteractive" ]]; then
-    if [[ $# -lt 3 ]]; then
-      error_echo "用法：$0 --jobs-noninteractive 子卷目录 输出目录"
-      exit 1
-    fi
-    run_jobs_noninteractive_merge "$2" "$3"
-    exit $?
-  fi
 }
 # 编排脚本的高层业务流程。
 main() {
@@ -1827,10 +1823,9 @@ main() {
   initialize_script_runtime # 初始化 Shell 选项、日志、依赖和入口运行状态。
   print_intro # 执行 print_intro 对应的独立业务步骤。
   run_self_check_interactive # 检查当前环境与执行条件是否满足脚本要求。
+  choose_split_standard # 执行 choose_split_standard 对应的独立业务步骤。
   choose_target_directory "${1:-}" # 执行 choose_target_directory 对应的独立业务步骤。
-  find_volume_dirs # 解析当前任务所需的路径、参数或运行上下文。
-  select_volume_dirs # 执行 select_volume_dirs 对应的独立业务步骤。
-  merge_selected_dirs # 执行 merge_selected_dirs 对应的独立业务步骤。
+  split_large_files # 执行 split_large_files 对应的独立业务步骤。
 }
 
 main "$@"

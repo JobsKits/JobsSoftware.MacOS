@@ -57,6 +57,8 @@
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、运行方式 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
+手动输入目标后，多目录选择可按 `←` 返回目标路径。
+
 ### <span id="jobs-toc-heading-6" data-jobs-toc="v2">4.1、双击运行 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 在 Finder 中打开当前目录并双击 `【MacOS】🧩子卷➤合而为一源文件.command`。阅读终端自述后按回车继续，按 `Ctrl+C` 取消。

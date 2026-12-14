@@ -1538,7 +1538,7 @@ choose_target_directory() {
   local input="${1:-}"
 
   if [[ -z "$input" ]]; then
-    IFS= read -r input
+    IFS= read -r input || return 1
   fi
 
   if [[ -z "$input" ]]; then
@@ -1585,6 +1585,17 @@ find_volume_dirs() {
   done
 }
 # 收集并校验用户输入，决定后续执行路径。
+# 退页后等当前按键队列安静，再显示上一页，避免旧回车确认新页面。
+jobs_config_drain_input() {
+    [[ -t 0 || -t 2 ]] || return 0
+    local pending_key='' started=$SECONDS
+    while IFS= read -r -s -k 1 -t 0.15 pending_key 2>/dev/null; do
+        [[ "$pending_key" != $'\003' && "$pending_key" != $'\004' ]] || return 130
+        (( SECONDS - started < 2 )) || return 130
+    done
+    return 0
+}
+
 select_volume_dirs() {
   local options=()
   local dir
@@ -1601,11 +1612,26 @@ select_volume_dirs() {
   else
     options=("【全部子卷目录】 :: __ALL__" "${options[@]}")
 
+    local result_code=0
+    local -a navigation=()
+    if (( ${1:-0} )); then
+      navigation=(--expect=left,shift-left,alt-left,ctrl-left,alt-shift-left,ctrl-alt-left,ctrl-shift-left,ctrl-alt-shift-left --header='回车确认；← 返回目录；Esc 取消')
+    fi
     note_echo "在 fzf 中选择要合并的子卷目录："
-    selection=$(printf '%s\n' "${options[@]}" | fzf --prompt="请选择要合并的子卷目录：" --height=15 --border) || {
+    selection="$(printf '%s\n' "${options[@]}" | FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= FZF_DEFAULT_COMMAND= fzf \
+      --prompt='请选择要合并的子卷目录 > ' --height=15 --border "${navigation[@]}")" || result_code=$?
+    if (( ${1:-0} )); then
+      local pressed_key="${selection%%$'\n'*}"
+      if [[ "$pressed_key" == left || "$pressed_key" == *-left ]] && (( result_code == 0 || result_code == 1 )); then
+        jobs_config_drain_input || return $?
+        return 10
+      fi
+      selection="${selection#*$'\n'}"
+    fi
+    if (( result_code != 0 )) || [[ -z "$selection" ]]; then
       warn_echo "未选择任何目录，任务取消。"
-      exit 1
-    }
+      return 1
+    fi
   fi
 
   local selected_token="${selection#*:: }"
@@ -1727,16 +1753,29 @@ initialize_script_runtime() {
     exit $?
   fi
 }
+# 在任何合并开始之前允许回到手动目录输入。
+plan_merge() {
+  local target="${1:-}" can_return=0 result_code=0
+  [[ -n "$target" ]] || can_return=1
+  while true; do
+    choose_target_directory "$target" || return $?
+    find_volume_dirs || return $?
+    result_code=0
+    select_volume_dirs "$can_return" || result_code=$?
+    (( result_code == 10 )) && continue
+    (( result_code == 0 )) || return "$result_code"
+    merge_selected_dirs
+    return $?
+  done
+}
+
 # 编排脚本的高层业务流程。
 main() {
   show_script_intro_and_wait || return $? # 展示脚本内置自述，并按运行入口完成防误触确认。
   initialize_script_runtime # 初始化 Shell 选项、日志、依赖和入口运行状态。
   print_intro # 执行 print_intro 对应的独立业务步骤。
   run_self_check_interactive # 检查当前环境与执行条件是否满足脚本要求。
-  choose_target_directory "${1:-}" # 执行 choose_target_directory 对应的独立业务步骤。
-  find_volume_dirs # 解析当前任务所需的路径、参数或运行上下文。
-  select_volume_dirs # 执行 select_volume_dirs 对应的独立业务步骤。
-  merge_selected_dirs # 执行 merge_selected_dirs 对应的独立业务步骤。
+  plan_merge "$@" # 支持从待合并目录列表返回手动目录输入。
 }
 
 main "$@"

@@ -57,6 +57,8 @@
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、运行方式 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
+用 `←` 在标准、自定义数值、目标和执行确认之间返回实际上一页。
+
 ### <span id="jobs-toc-heading-6" data-jobs-toc="v2">4.1、双击运行 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 在 Finder 中打开当前目录并双击 `【MacOS】✂️源文件压缩拆分➤子卷.command`。阅读终端自述后按回车继续，按 `Ctrl+C` 取消。

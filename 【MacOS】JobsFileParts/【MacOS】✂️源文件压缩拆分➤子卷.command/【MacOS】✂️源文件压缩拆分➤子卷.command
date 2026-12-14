@@ -786,6 +786,61 @@ jobs_prompt_format() {
   '
 }
 # read 的命令替换会使 stdout 成为管道，按输入与提示所在 stderr 判断终端。
+# 把终端左键作为导航动作，已输入的内容不能落入执行确认。
+# 退页后等当前按键队列安静，再显示上一页，避免旧回车确认新页面。
+jobs_config_drain_input() {
+    [[ -t 0 || -t 2 ]] || return 0
+    local pending_key='' started=$SECONDS
+    while IFS= read -r -s -k 1 -t 0.15 pending_key 2>/dev/null; do
+        [[ "$pending_key" != $'\003' && "$pending_key" != $'\004' ]] || return 130
+        (( SECONDS - started < 2 )) || return 130
+    done
+    return 0
+}
+
+# 终端的普通、应用光标和带修饰键的左方向键共用返回动作。
+jobs_config_bind_left() {
+    local keymap="$1" widget="$2" modifier
+    bindkey -M "$keymap" $'\e[D' "$widget" &&
+        bindkey -M "$keymap" $'\eOD' "$widget" &&
+        bindkey -M "$keymap" $'\e\e[D' "$widget" &&
+        bindkey -M "$keymap" $'\e\eOD' "$widget" || return 1
+    for modifier in {2..8}; do
+        bindkey -M "$keymap" $'\e[1;'"$modifier"D "$widget" || return 1
+    done
+}
+
+jobs_config_back_widget() {
+  config_back_requested=1
+  BUFFER=""
+  zle accept-line
+}
+
+jobs_read_config_answer() {
+  local prompt="${1//\%/%%}" keymap=jobs-config-answer
+  local config_back_requested=0 result_code=0 KEYTIMEOUT=30
+  if [[ ! -t 0 ]]; then
+    IFS= read -r "answer?$1"
+    return $?
+  fi
+  if jobs_prompt_color_ready; then
+    prompt=$'%{\033[1;31m%}'"$prompt"$'%{\033[0m%}'
+  fi
+  zle -N jobs_config_back_widget || return 1
+  bindkey -N "$keymap" emacs || return 1
+  jobs_config_bind_left "$keymap" jobs_config_back_widget &&
+    bindkey -M "$keymap" '^I' self-insert &&
+    vared -e -M "$keymap" -m "$keymap" -p "$prompt" answer || result_code=$?
+  bindkey -D "$keymap"
+  zle -D jobs_config_back_widget
+  if (( config_back_requested )); then
+    jobs_config_drain_input || return $?
+    return 10
+  fi
+  [[ "$answer" != *$'\e'* ]] || return 130
+  return "$result_code"
+}
+
 jobs_prompt_render() {
   local jobs_prompt_color=0
   if [ -t 0 ] && [ -t 2 ] && jobs_prompt_color_ready; then jobs_prompt_color=1; fi
@@ -1446,41 +1501,18 @@ calc_balanced_chunk_size_bytes() {
 }
 # 收集并校验用户输入，决定后续执行路径。
 choose_split_standard() {
-  local selected_key=""
-
-  echo ""
-  note_echo "请选择拆分标准："
-
-  if command -v fzf &>/dev/null; then
-    local -a options=(
-      "50MB|脚本当前标准（警告线，默认）"
-      "100MiB|GitHub 仓库限制线标准"
-      "2GB|GitHub Releases 标准"
-      "CUSTOM|自定义标准（单位：MB）"
-    )
-
-    selected_key="$(printf '%s
-' "${options[@]}" |       fzf         --prompt='请选择拆分标准（Enter 确认，默认 50MB）> '         --height=10         --layout=reverse         --border         --delimiter='|'         --with-nth=2         --select-1         --exit-0 | cut -d'|' -f1)"
-
-    [[ -z "$selected_key" ]] && selected_key="50MB"
-  else
-    warn_echo "未检测到 fzf，当前步骤将自动回退为数字输入模式。"
-    jobs_prompt_output echo "👉 直接按 [Enter]：使用脚本当前标准（50MB，警告线）"
-    jobs_prompt_output echo "👉 输入 1 后回车：使用 GitHub 仓库限制线标准（100 MiB）"
-    jobs_prompt_output echo "👉 输入 2 后回车：使用 GitHub Releases 标准（2GB）"
-    jobs_prompt_output echo "👉 输入 3 后回车：使用自定义标准（单位：MB）"
-
-    local choice
-    IFS= read -r choice
-
-    case "$choice" in
-      "") selected_key="50MB" ;;
-      1)  selected_key="100MiB" ;;
-      2)  selected_key="2GB" ;;
-      3)  selected_key="CUSTOM" ;;
-      *)  selected_key="50MB" ;;
-    esac
-  fi
+  local selected_key="" selection="" result_code=0
+  local -a options=(
+    '50MB|脚本当前标准（警告线，默认）'
+    '100MiB|GitHub 仓库限制线标准'
+    '2GB|GitHub Releases 标准'
+    'CUSTOM|自定义标准（单位：MB）'
+  )
+  selection="$(printf '%s\n' "${options[@]}" | FZF_DEFAULT_OPTS= FZF_DEFAULT_OPTS_FILE= FZF_DEFAULT_COMMAND= fzf \
+    --prompt='请选择拆分标准 > ' --height=10 --layout=reverse --border --delimiter='|' --with-nth=2 \
+    --bind='up:up,down:down' --header='↑/↓ 选择；回车确认；Esc 取消')" || result_code=$?
+  (( result_code == 0 )) || return "$result_code"
+  selected_key="${selection%%|*}"
 
   case "$selected_key" in
     50MB)
@@ -1499,11 +1531,13 @@ choose_split_standard() {
       info_echo "已选择 GitHub Releases 安全标准：1900 MiB（严格小于 2 GiB）"
       ;;
     CUSTOM)
-      local custom_mb
+      local custom_mb="" answer=""
       while true; do
-        echo ""
-        note_echo "请输入自定义拆分标准（单位：MB，必须大于 0，可带小数）："
-        IFS= read -r custom_mb
+        answer=""
+        result_code=0
+        jobs_read_config_answer '请输入自定义拆分标准（MB，必须大于 0，可带小数）；← 返回标准选择：' || result_code=$?
+        (( result_code == 0 )) || return "$result_code"
+        custom_mb="$answer"
 
         if [[ ! "$custom_mb" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
           warn_echo "输入无效：必须是大于 0 的数字，例如 50、100、512、1024、2048。"
@@ -1519,12 +1553,12 @@ choose_split_standard() {
         custom_gb="$(format_mb_to_gb "$custom_mb")"
         echo ""
         info_echo "你输入的是：${custom_mb} MB（约 ${custom_gb} GB）"
-        jobs_prompt_output echo "👉 直接按 [Enter]：确认使用这个标准"
-        jobs_prompt_output echo "👉 输入任意字符后回车：重新输入"
-
-        local confirm_custom
-        IFS= read -r confirm_custom
-        if [[ -z "$confirm_custom" ]]; then
+        answer=""
+        result_code=0
+        jobs_read_config_answer '直接回车确认；输入任意字符或按 ← 重新输入：' || result_code=$?
+        (( result_code == 10 )) && continue
+        (( result_code == 0 )) || return "$result_code"
+        if [[ -z "$answer" ]]; then
           MAX_CHUNK_BYTES="$(mb_to_bytes "$custom_mb")"
           MAX_CHUNK_LABEL="${custom_mb} MB"
           success_echo "已选择自定义标准：${custom_mb} MB（约 ${custom_gb} GB）"
@@ -1598,10 +1632,11 @@ choose_target_directory() {
   echo ""
   jobs_prompt_output note_echo "请拖入要处理的【目标目录】或【单个待拆分文件】，然后回车。"
   jobs_prompt_output echo "👉 直接按 [Enter]：使用脚本所在目录：$SCRIPT_DIR"
-  local input="${1:-}"
+  local input="${1:-}" answer=""
 
   if [[ -z "$input" ]]; then
-    IFS= read -r input
+    jobs_read_config_answer '输入目标后回车；← 返回拆分标准：' || return $?
+    input="$answer"
   fi
 
   if [[ -z "$input" ]]; then
@@ -1764,11 +1799,11 @@ split_large_files() {
   done
 
   echo ""
-  jobs_prompt_output note_echo "按 [Enter] 开始按顺序处理上述文件，或 Ctrl+C 取消。"
-  IFS= read -r _
+  local answer=""
+  jobs_read_config_answer "按回车开始处理；← 返回${1}；Ctrl+C 取消：" || return $?
 
   for f in "${large_files[@]}"; do
-    split_one_file "$f"
+    split_one_file "$f" || return 1
     echo ""
   done
 
@@ -1817,15 +1852,46 @@ initialize_script_runtime() {
   set -euo pipefail
   : > "$LOG_FILE"
 }
+# 只有计划完整且确认后才进入拆分。
+plan_split() {
+  local result_code=0 page=standard target="${1:-}" return_page='目标路径'
+  [[ -z "$target" ]] || return_page='拆分标准'
+
+  while true; do
+    result_code=0
+    case "$page" in
+      standard)
+        choose_split_standard || result_code=$?
+        (( result_code == 10 )) && continue
+        (( result_code == 0 )) || return "$result_code"
+        page=target
+        ;;
+      target)
+        choose_target_directory "$target" || result_code=$?
+        if (( result_code == 10 )); then
+          page=standard
+          continue
+        fi
+        (( result_code == 0 )) || return "$result_code"
+        page=confirm
+        ;;
+      confirm)
+        split_large_files "$return_page" || result_code=$?
+        (( result_code == 10 )) || return "$result_code"
+        page=target
+        [[ -z "$target" ]] || page=standard
+        ;;
+    esac
+  done
+}
+
 # 编排脚本的高层业务流程。
 main() {
   show_script_intro_and_wait || return $? # 展示脚本内置自述，并按运行入口完成防误触确认。
   initialize_script_runtime # 初始化 Shell 选项、日志、依赖和入口运行状态。
   print_intro # 执行 print_intro 对应的独立业务步骤。
   run_self_check_interactive # 检查当前环境与执行条件是否满足脚本要求。
-  choose_split_standard # 执行 choose_split_standard 对应的独立业务步骤。
-  choose_target_directory "${1:-}" # 执行 choose_target_directory 对应的独立业务步骤。
-  split_large_files # 执行 split_large_files 对应的独立业务步骤。
+  plan_split "$@" # 选择标准和目标，确认预览后开始拆分。
 }
 
 main "$@"

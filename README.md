@@ -1,5 +1,7 @@
 # <span id="前言">【MacOS】⏬JobsSoftware</span>
 
+![Platform MacOS](https://img.shields.io/badge/platform-MacOS-2563eb) ![Collection Software](https://img.shields.io/badge/collection-Software-0369a1)
+
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 <!-- jobs-toc:start -->

@@ -1,5 +1,7 @@
 # 文件拆分与合并
 
+![Platform MacOS](https://img.shields.io/badge/platform-MacOS-2563eb) ![Tool File Splitter](https://img.shields.io/badge/tool-File%20Splitter-0369a1)
+
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 <!-- jobs-toc:start -->

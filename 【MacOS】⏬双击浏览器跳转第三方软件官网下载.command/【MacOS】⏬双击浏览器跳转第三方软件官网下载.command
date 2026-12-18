@@ -1,7 +1,7 @@
 #!/bin/zsh
 # 脚本自述：
 # - 脚本名称：【MacOS】⏬双击浏览器跳转第三方软件官网下载.command
-# - 核心用途：执行“⏬双击浏览器跳转第三方软件官网下载”对应的快捷打开任务。
+# - 核心用途：在浏览器中批量打开软件的下载页面，安装由你自行选择。
 # - 影响范围：主要影响应用启动与路径跳转，不主动改写业务文件。
 # - 运行提示：运行后会先打印内置自述；终端模式按回车确认后继续，按 Ctrl+C 可取消。
 
@@ -525,7 +525,7 @@ jobs_terminal_style_bootstrap "$0" "$@"
 # <<< Jobs terminal style protection v1 <<<
 
 
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题绿色加粗，正文绿色常规字重；非彩色终端输出纯文本。
 # JOBS_INPUT_CHOICE_STYLE_BEGIN
 # 只展示提示选项；不读取答案、不改变默认值、返回码或业务环境。
 # URL仅供显示；纯文本日志传color=0。
@@ -855,9 +855,7 @@ jobs_prompt_tee() {
 
 jobs_intro_style() {
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [ -t 1 ] && jobs_prompt_color_ready; then
     intro_color=1
   fi
   /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
@@ -871,9 +869,9 @@ jobs_intro_style() {
       title = (!numbered && (role == "title" || heading))
       if (role == "auto" && !seen && !numbered) title = 1
       if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc (title ? "[1;32m" : "[0;32m"), $0, esc "[0m"
     }
-  ' | jobs_prompt_filter
+  ' | jobs_url_stream
 }
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-${(%):-%x}}")" && pwd)"
 SCRIPT_PATH="${SCRIPT_DIR}/$(basename -- "$0")"
@@ -887,15 +885,14 @@ info_echo() { log "ℹ $1"; }
 success_echo() { log "✔ $1"; }
 # 展示脚本内置自述，并等待用户确认后执行。
 show_script_intro_and_wait() {
-  print -r -- '============================== 脚本内置自述 ==============================' | jobs_intro_style title
-  print -r -- '脚本名称：【MacOS】⏬双击浏览器跳转第三方软件官网下载.command' | jobs_intro_style title
-  print -r -- '核心用途：执行“⏬双击浏览器跳转第三方软件官网下载”对应的快捷打开任务。' | jobs_intro_style body
-  print -r -- '影响范围：主要影响应用启动与路径跳转，不主动改写业务文件。' | jobs_intro_style body
-  print -r -- '取消方式：确认前按 Ctrl+C 终止，不会继续执行后续业务。' | jobs_intro_style body
-  print -r -- '============================================================================' | jobs_intro_style title
-  echo "" | jobs_intro_style body
-  [[ -t 0 && -t 2 ]] || { print -u2 -r -- '请在可交互终端确认；未执行后续业务。'; return 2; }
-  read -r "?$(jobs_prompt_render "👉 已了解脚本用途与影响，按回车继续；按 Ctrl+C 取消：")" _ || return 130
+  print -r -- '【MacOS】⏬双击浏览器跳转第三方软件官网下载' | jobs_intro_style title
+  print -r -- "在浏览器中批量打开软件的下载页面，安装由你自行选择。" | jobs_intro_style body
+  [[ -t 0 && -t 2 ]] || { print -u2 -r -- "请在交互终端确认。"; return 2; }
+  local jobs_intro_answer=''
+  while true; do
+    IFS= read -r "jobs_intro_answer?按回车继续，Ctrl+C 取消：" || return 130
+    [[ -z "$jobs_intro_answer" ]] && break
+  done
 }
 # 依次打开第三方软件的官方或指定下载页面。
 open_download_pages() {

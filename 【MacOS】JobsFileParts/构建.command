@@ -12,11 +12,14 @@ STAGE=''
 BUILD_LOCK=''
 
 show_intro_and_confirm() {
-    printf '%s\n' '============================== 脚本内置自述 =============================='
-    printf '脚本：%s\n' "$SCRIPT_PATH"
-    printf '用途：用本机 Swift 编译器构建 macOS 13+ 通用 App。\n'
-    printf '目标：%s/%s\n' "$SCRIPT_DIR" "$APP_NAME"
-    printf '%s\n' '按回车继续，Ctrl+C 取消。已授权的自动化可以传入 --yes。'
+    local jobs_intro_format='%s\n'
+    if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" &&
+          "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] &&
+       ! env | LC_ALL=C /usr/bin/grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
+        jobs_intro_format='\033[0;32m%s\033[0m\n'
+    fi
+    printf "$jobs_intro_format"  '用本机 Swift 编译器构建 macOS 13+ 通用 App。自动化可传 --yes。' \
+        "目标：$SCRIPT_DIR/$APP_NAME"
     if [[ $# == 1 && "$1" == '--yes' ]]; then
         return 0
     fi
@@ -24,9 +27,11 @@ show_intro_and_confirm() {
         print -u2 -r -- '用法：构建.command [--yes]'
         return 2
     fi
-    local answer
-    IFS= read -r 'answer?➤ ' || return 130
-    [[ -z "$answer" ]]
+    local jobs_intro_answer=''
+    while true; do
+      IFS= read -r "jobs_intro_answer?按回车继续，Ctrl+C 取消：" || return 130
+      [[ -z "$jobs_intro_answer" ]] && break
+    done
 }
 
 initialize_runtime() {

@@ -1,8 +1,7 @@
 #!/bin/zsh
 # 脚本自述：
 # - 脚本名称：【MacOS】🧩子卷➤合而为一源文件.command
-# - 核心用途：执行“🧩子卷➤合而为一源文件”对应的自动化任务。
-# - 影响范围：可能修改当前项目、用户环境或脚本指定的目标。
+# - 核心用途：选择分卷目录，按编号合并还原文件。
 # - 运行提示：运行后会先打印内置自述；终端模式按回车确认后继续，按 Ctrl+C 可取消。
 
 # >>> Jobs Homebrew regional downloads >>>
@@ -788,7 +787,7 @@ jobs_terminal_style_bootstrap() {
 jobs_terminal_style_bootstrap "$0" "$@"
 # <<< Jobs terminal style protection v1 <<<
 
-# 仅渲染自述：标题红色加粗，编号正文蓝色常规字重；非彩色终端输出纯文本。
+# 仅渲染自述：标题绿色加粗，正文绿色常规字重；非彩色终端输出纯文本。
 # >>> Jobs Homebrew install choice >>>
 # 输出安装诊断，避免混入返回的命令路径。
 # JOBS_INPUT_CHOICE_STYLE_BEGIN
@@ -1544,9 +1543,7 @@ jobs_brew_install_or_exit() {
 # <<< Jobs Homebrew install choice <<<
 jobs_intro_style() {
   local intro_color=0
-  if [ -t 1 ] && [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-     [ -z "${NO_COLOR+x}" ] && [ "${PLAIN_OUTPUT:-0}" != 1 ] &&
-     [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]; then
+  if [ -t 1 ] && jobs_prompt_color_ready; then
     intro_color=1
   fi
   /usr/bin/awk -v color="$intro_color" -v role="${1:-body}" '
@@ -1560,9 +1557,9 @@ jobs_intro_style() {
       title = (!numbered && (role == "title" || heading))
       if (role == "auto" && !seen && !numbered) title = 1
       if ($0 !~ /^[[:space:]]*[=━─-]+[[:space:]]*$/) seen = 1
-      printf "%s%s%s\n", esc (title ? "[1;31m" : "[0;34m"), $0, esc "[0m"
+      printf "%s%s%s\n", esc (title ? "[1;32m" : "[0;32m"), $0, esc "[0m"
     }
-  ' | jobs_prompt_filter
+  ' | jobs_url_stream
 }
 SCRIPT_BASENAME=$(basename "$0" | sed 's/\.[^.]*$//')
 LOG_FILE="/tmp/${SCRIPT_BASENAME}.log"
@@ -1783,19 +1780,7 @@ run_jobs_noninteractive_merge() {
 
   merge_one_dir_to_output_dir "$volume_dir" "$output_dir" >/dev/null
 }
-# 展示脚本用途和影响范围，并在执行前等待用户确认。
-print_intro() {
-  bold_echo "======== 子卷合并脚本（${SCRIPT_BASENAME}）========" | jobs_intro_style title
-  note_echo "功能概要：" | jobs_intro_style title
-  echo "  1. 支持拖入包含子卷目录的目标目录，也支持直接拖入子卷目录本身；" | jobs_intro_style body
-  echo "  2. 识别包含类似 原文件@001of004 的子卷目录；" | jobs_intro_style body
-  echo "  3. 使用 fzf 选择需要合并的子卷目录（或对全部目录执行）；" | jobs_intro_style body
-  echo "  4. 按顺序合并子卷为一个完整文件；" | jobs_intro_style body
-  echo "  5. 合并成功后，询问是否删除对应的子卷目录。" | jobs_intro_style body
-  echo "" | jobs_intro_style body
-  note_echo "按 [Enter] 继续，或 Ctrl+C 退出..." | jobs_intro_style body | jobs_prompt_filter
-  IFS= read -r _
-}
+
 # 执行已经拆分完成的独立业务步骤。
 run_self_check_interactive() {
   echo ""
@@ -2004,17 +1989,15 @@ merge_selected_dirs() {
 }
 # 打印脚本内置自述，并按运行入口决定是否等待用户确认。
 show_script_intro_and_wait() {
-  printf '%s\n' '============================== 脚本内置自述 ==============================' | jobs_intro_style title
-  printf '%s\n' '脚本名称：【MacOS】🧩子卷➤合而为一源文件.command' | jobs_intro_style title
-  printf '%s\n' '核心用途：执行“🧩子卷➤合而为一源文件”对应的自动化任务。' | jobs_intro_style body
-  printf '%s\n' '影响范围：可能修改当前项目、用户环境或脚本指定的目标。' | jobs_intro_style body
-  printf '%s\n' '取消方式：确认前按 Ctrl+C 终止，不会继续执行后续业务。' | jobs_intro_style body
-  printf '%s\n' '============================================================================' | jobs_intro_style title
-  if [[ ! -t 0 ]]; then
-    printf '%s\n' '当前没有可交互输入，请在终端中重新运行。' >&2
-    exit 1
-  fi
-  IFS= read -r "?$(jobs_prompt_render '👉 已了解脚本用途与影响，按回车继续；按 Ctrl+C 取消：')" _ || exit 1
+  print -r -- '【MacOS】🧩子卷➤合而为一源文件' | jobs_intro_style title
+  print -r -- "选择分卷目录，按编号合并还原文件。" | jobs_intro_style body
+  print -r -- "成功后默认保留分卷，另输全大写 YES 才删除对应分卷目录。" | jobs_intro_style body
+  [[ -t 0 ]] || { print -u2 -r -- "请在交互终端确认。"; return 2; }
+  local jobs_intro_answer=''
+  while true; do
+    IFS= read -r "jobs_intro_answer?按回车继续，Ctrl+C 取消：" || return 130
+    [[ -z "$jobs_intro_answer" ]] && break
+  done
 }
 # 编排脚本的高层业务流程。
 # 初始化脚本运行环境，并集中承载原有的顶层执行逻辑。
@@ -2073,7 +2056,6 @@ plan_merge() {
 main() {
   show_script_intro_and_wait || return $? # 展示脚本内置自述，并按运行入口完成防误触确认。
   initialize_script_runtime # 初始化 Shell 选项、日志、依赖和入口运行状态。
-  print_intro # 执行 print_intro 对应的独立业务步骤。
   run_self_check_interactive # 检查当前环境与执行条件是否满足脚本要求。
   plan_merge "$@" # 支持从待合并目录列表返回手动目录输入。
 }
